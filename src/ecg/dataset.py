@@ -25,18 +25,23 @@ class PTBXLDataset(Dataset):
     """
 
     def __init__(
-        self, data: pd.DataFrame, directory: str | Path, label_cols: list[str] = LABELS
+        self,
+        data: pd.DataFrame,
+        directory: str | Path,
+        label_cols: list[str] = LABELS,
+        normalize: bool = True,
     ) -> None:
         super().__init__()
         self.data = data.reset_index(drop=True)
         self.directory = Path(directory)
         self.label_cols = label_cols
+        self.normalize = normalize
 
     def __len__(self) -> int:
         return len(self.data)
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return (signal, label) with shapes (12, 1000) and (5,), both float32."""
+        """Return normalized signal and label, both float32."""
         row = self.data.iloc[index]
 
         # rdsamp returns (signal, metadata); signal has shape (time, leads)
@@ -44,5 +49,12 @@ class PTBXLDataset(Dataset):
         # Conv1d expects (channels, time), so transpose to (leads, time)
         ecg = torch.tensor(signal.T, dtype=torch.float32)
 
+        if self.normalize:
+            mean = ecg.mean(dim=1, keepdim=True)
+            std = ecg.std(dim=1, keepdim=True)
+
+            ecg = (ecg - mean) / (std + 1e-8)
+
         label = torch.from_numpy(row[self.label_cols].to_numpy(dtype=np.float32))
+
         return ecg, label
